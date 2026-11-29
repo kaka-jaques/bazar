@@ -31,7 +31,7 @@ describe('HomePage', () => {
     expect(notice.getAttribute('role')).toBe('dialog');
     expect(notice.getAttribute('aria-modal')).toBe('true');
     expect(notice.textContent).toContain('sinal de 30%');
-    expect(notice.textContent).toContain('entrega, o prazo e o frete');
+    expect(notice.textContent).toContain('disponibilidade de entrega ou retirada');
     expect(contactLink.href).toBe('https://wa.me/5547992626735');
     expect(notice.querySelector('.notice-dismiss').textContent.trim()).toBe('Eu entendi!');
   });
