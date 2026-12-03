@@ -250,6 +250,75 @@ export function createReservationServer({
     WHERE order_nsu = ? AND status = 'pending'
   `);
 
+  function claimCheckout(productSlug, paymentType, customerPhone, amount) {
+    database.exec('BEGIN IMMEDIATE');
+    try {
+      if (findReservation.get(productSlug)?.reserved === 1) {
+        database.exec('COMMIT');
+        return {
+          result: {
+            statusCode: 409,
+            body: {
+              code: 'PRODUCT_RESERVED',
+              error: 'This product has already been reserved',
+            },
+          },
+        };
+      }
+
+      const pendingOrder = findPendingOrder.get(productSlug);
+      if (pendingOrder) {
+        if (pendingOrder.payment_type !== paymentType || !pendingOrder.checkout_url) {
+          database.exec('COMMIT');
+          return {
+            result: {
+              statusCode: 409,
+              body: {
+                code: 'CHECKOUT_IN_PROGRESS',
+                error: 'A checkout for this product is already in progress',
+              },
+            },
+          };
+        }
+        if (pendingOrder.customer_phone && pendingOrder.customer_phone !== customerPhone) {
+          database.exec('COMMIT');
+          return {
+            result: {
+              statusCode: 409,
+              body: {
+                code: 'CHECKOUT_IN_PROGRESS',
+                error: 'A checkout for this product is already associated with a different contact',
+              },
+            },
+          };
+        }
+        if (!pendingOrder.customer_phone) {
+          savePendingPhone.run(customerPhone, pendingOrder.order_nsu);
+        }
+
+        database.exec('COMMIT');
+        return {
+          result: {
+            statusCode: 200,
+            body: {
+              orderNsu: pendingOrder.order_nsu,
+              checkoutUrl: pendingOrder.checkout_url,
+              amount: pendingOrder.amount,
+            },
+          },
+        };
+      }
+
+      const orderNsu = randomUUID();
+      createOrder.run(orderNsu, productSlug, customerPhone, amount, paymentType);
+      database.exec('COMMIT');
+      return { orderNsu };
+    } catch (error) {
+      database.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
   async function createCheckoutLink(productSlug, paymentType, customerPhone) {
     if (!infinitePayHandle || !infinitePayRedirectUrl || !infinitePayApiKey) {
       return {
@@ -261,10 +330,6 @@ export function createReservationServer({
     const product = products.find((item) => item.slug === productSlug);
     if (!product) {
       return { statusCode: 404, body: { error: 'Product not found' } };
-    }
-
-    if (findReservation.get(productSlug)?.reserved === 1) {
-      return { statusCode: 409, body: { error: 'This product has already been reserved' } };
     }
 
     const fullAmount = Math.round(product.price * 100);
@@ -279,40 +344,18 @@ export function createReservationServer({
       };
     }
 
-    const pendingOrder = findPendingOrder.get(productSlug);
-    if (pendingOrder) {
-      if (pendingOrder.payment_type !== paymentType || !pendingOrder.checkout_url) {
-        return {
-          statusCode: 409,
-          body: { error: 'A checkout for this product is already in progress' },
-        };
-      }
-      if (pendingOrder.customer_phone && pendingOrder.customer_phone !== customerPhone) {
-        return {
-          statusCode: 409,
-          body: { error: 'A checkout for this product is already associated with a different contact' },
-        };
-      }
-      if (!pendingOrder.customer_phone) {
-        savePendingPhone.run(customerPhone, pendingOrder.order_nsu);
-      }
-
-      return {
-        statusCode: 200,
-        body: {
-          orderNsu: pendingOrder.order_nsu,
-          checkoutUrl: pendingOrder.checkout_url,
-          amount: pendingOrder.amount,
-        },
-      };
+    const checkoutClaim = claimCheckout(productSlug, paymentType, customerPhone, amount);
+    if (checkoutClaim.result) {
+      return checkoutClaim.result;
     }
-
-    const orderNsu = randomUUID();
-    createOrder.run(orderNsu, productSlug, customerPhone, amount, paymentType);
+    const { orderNsu } = checkoutClaim;
     const checkoutRequest = {
       handle: infinitePayHandle,
       order_nsu: orderNsu,
       redirect_url: infinitePayRedirectUrl,
+      customer: {
+        phone_number: customerPhone,
+      },
       items: [{
         quantity: 1,
         price: amount,

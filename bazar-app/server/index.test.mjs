@@ -119,6 +119,44 @@ describe('reservation API', () => {
     assert.deepEqual(columns, ['product_slug', 'reserved']);
   });
 
+  it('rechecks availability atomically before creating a checkout', async () => {
+    clearProductState('poltrona-nuvem');
+    let providerCalls = 0;
+    fakeProviderFetch = async () => {
+      providerCalls += 1;
+      return new Response(JSON.stringify({
+        url: 'https://checkout.infinitepay.com.br/should-not-be-created',
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    };
+
+    const reservationResponse = await fetch(`${baseUrl}/api/reservations/poltrona-nuvem`, {
+      method: 'PUT',
+      headers: {
+        Authorization: 'Bearer test-reservation-key',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ reserved: true }),
+    });
+    assert.equal(reservationResponse.status, 200);
+
+    const checkoutResponse = await fetch(`${baseUrl}/api/checkout`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        slug: 'poltrona-nuvem',
+        paymentType: 'full',
+        phone: TEST_PHONE,
+      }),
+    });
+
+    assert.equal(checkoutResponse.status, 409);
+    assert.deepEqual(await checkoutResponse.json(), {
+      code: 'PRODUCT_RESERVED',
+      error: 'This product has already been reserved',
+    });
+    assert.equal(providerCalls, 0);
+  });
+
   it('adds the customer phone column when opening a database from an older version', async () => {
     const legacyDatabasePath = join(temporaryDirectory, 'legacy-reservations.sqlite');
     const legacyDatabase = new DatabaseSync(legacyDatabasePath);
@@ -214,6 +252,8 @@ describe('reservation API', () => {
     const depositPayload = JSON.parse(requests[1].options.body);
     assert.equal(fullPayload.items[0].price, 189000);
     assert.equal(depositPayload.items[0].price, 13800);
+    assert.deepEqual(fullPayload.customer, { phone_number: TEST_PHONE });
+    assert.deepEqual(depositPayload.customer, { phone_number: TEST_PHONE });
     assert.deepEqual(fullPayload.options, {
       single_payment: true,
       assured_installments: 0,

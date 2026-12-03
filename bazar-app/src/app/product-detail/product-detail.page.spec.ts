@@ -171,6 +171,34 @@ describe('ProductDetailPage', () => {
     expect(new URL(redirects[0]).searchParams.get('text')).toContain(testProduct.slug);
   });
 
+  it('marks the item unavailable when the server reports it was reserved before checkout', async () => {
+    const redirects: string[] = [];
+    const fixture = await createPage(
+      testProduct.slug,
+      undefined,
+      () => throwError(() => new HttpErrorResponse({
+        status: 409,
+        error: { code: 'PRODUCT_RESERVED' },
+      })),
+      (url) => redirects.push(url)
+    );
+    enterBuyerPhone(fixture);
+
+    const button: HTMLButtonElement =
+      fixture.nativeElement.querySelector('.checkout-button.primary');
+    button.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.isReserved).toBe(true);
+    expect(fixture.nativeElement.querySelector('.availability').textContent)
+      .toContain('Item reservado');
+    expect(fixture.nativeElement.textContent)
+      .toContain('acabou de ser reservado por outra pessoa');
+    expect(button.disabled).toBe(true);
+    expect(redirects).toEqual([]);
+  });
+
   it('requires a valid Brazilian mobile number and submits it in international format', async () => {
     const checkoutRequest = new Subject<{
       orderNsu: string;
@@ -178,19 +206,32 @@ describe('ProductDetailPage', () => {
       amount: number;
     }>();
     const submittedPhones: string[] = [];
+    let checkoutCalls = 0;
     const fixture = await createPage(testProduct.slug, undefined, (_slug, _type, phone) => {
+      checkoutCalls += 1;
       submittedPhones.push(phone);
       return checkoutRequest;
     });
     const button: HTMLButtonElement =
       fixture.nativeElement.querySelector('.checkout-button.primary');
 
-    expect(button.disabled).toBe(true);
+    expect(button.disabled).toBe(false);
+    button.click();
+    fixture.detectChanges();
 
-    enterBuyerPhone(fixture, '47 99999-9999');
+    expect(checkoutCalls).toBe(0);
+    expect(fixture.nativeElement.textContent)
+      .toContain('Informe seu número de celular com DDD');
+    expect(fixture.nativeElement.querySelector('[role="alert"]')).not.toBeNull();
+
+    enterBuyerPhone(fixture, '47999999999');
+    const phoneInput: HTMLInputElement = fixture.nativeElement.querySelector('#buyer-phone');
+    expect(phoneInput.value).toBe('(47) 99999-9999');
+    expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeNull();
     expect(button.disabled).toBe(false);
     button.click();
 
+    expect(checkoutCalls).toBe(1);
     expect(submittedPhones).toEqual(['+5547999999999']);
   });
 

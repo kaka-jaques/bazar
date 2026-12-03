@@ -75,13 +75,9 @@ ion-content.detail-content {
 
 .wordmark {
   color: var(--store-ink);
-  font: 700 28px/1 Georgia, serif;
-  letter-spacing: -1.5px;
+  font: 700 19px/1 Georgia, serif;
+  letter-spacing: -.7px;
   text-decoration: none;
-}
-
-.wordmark span {
-  color: var(--store-accent);
 }
 
 .site-header nav {
@@ -184,7 +180,7 @@ ion-content.detail-content {
   }
 
   .wordmark {
-    font-size: 24px;
+    font-size: 15px;
   }
 
   .notice-overlay {

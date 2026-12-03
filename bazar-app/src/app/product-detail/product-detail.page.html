@@ -1,7 +1,7 @@
 <ion-header class="detail-header" [translucent]="false">
   <ion-toolbar>
     <div class="header-inner">
-      <a class="wordmark" routerLink="/home" aria-label="Bazar, página inicial">bazar<span>.</span></a>
+      <a class="wordmark" routerLink="/home" aria-label="Bazar da Família Fakhouri, página inicial">Bazar da Família Fakhouri</a>
       <a class="back-link" routerLink="/home">Voltar para a vitrine</a>
     </div>
   </ion-toolbar>
@@ -97,12 +97,17 @@
             </label>
             <p id="buyer-phone-note" class="checkout-note">
               O número será associado ao pedido e ficará acessível à loja para contato sobre a compra.
-              Informe um celular brasileiro com DDD para liberar o checkout.
+              Informe um celular brasileiro com DDD para continuar.
             </p>
+            @if (phoneRequiredWarning) {
+              <p class="checkout-error" role="alert">
+                Informe seu número de celular com DDD para continuar com a compra ou reserva.
+              </p>
+            }
             <button
               type="button"
               class="checkout-button primary"
-              [disabled]="isReserved !== false || reservationLoadFailed || checkoutInProgress !== null || !canMakeFullPayment || !normalizedBuyerPhone"
+              [disabled]="isReserved !== false || reservationLoadFailed || checkoutInProgress !== null || !canMakeFullPayment"
               (click)="startCheckout('full')"
             >
               @if (checkoutInProgress === 'full') {
@@ -114,7 +119,7 @@
             <button
               type="button"
               class="checkout-button secondary"
-              [disabled]="isReserved !== false || reservationLoadFailed || checkoutInProgress !== null || !canMakeDeposit || !normalizedBuyerPhone"
+              [disabled]="isReserved !== false || reservationLoadFailed || checkoutInProgress !== null || !canMakeDeposit"
               (click)="startCheckout('deposit')"
             >
               @if (checkoutInProgress === 'deposit') {
@@ -170,7 +175,7 @@
   </main>
 
   <footer class="site-footer">
-    <a class="wordmark" routerLink="/home" aria-label="Bazar, página inicial">bazar<span>.</span></a>
+    <a class="wordmark" routerLink="/home" aria-label="Bazar da Família Fakhouri, página inicial">Bazar da Família Fakhouri</a>
     <p>Peças especiais, novas histórias.</p>
   </footer>
 </ion-content>

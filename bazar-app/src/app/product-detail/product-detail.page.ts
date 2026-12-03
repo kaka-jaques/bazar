@@ -27,6 +27,7 @@ export class ProductDetailPage {
   reservationLoadFailed = false;
   checkoutInProgress: PaymentType | null = null;
   checkoutErrorMessage: string | null = null;
+  phoneRequiredWarning = false;
   buyerPhone = '';
 
   constructor() {
@@ -69,14 +70,24 @@ export class ProductDetailPage {
 
   onBuyerPhoneInput(event: Event): void {
     if (event.target instanceof HTMLInputElement) {
-      this.buyerPhone = event.target.value;
+      this.buyerPhone = this.formatBuyerPhone(event.target.value);
+      event.target.value = this.buyerPhone;
+      if (this.normalizedBuyerPhone) {
+        this.phoneRequiredWarning = false;
+      }
     }
   }
 
   startCheckout(paymentType: PaymentType): void {
     const product = this.product;
+    if (!product || this.isReserved !== false || this.checkoutInProgress) {
+      return;
+    }
+
     const phone = this.normalizedBuyerPhone;
-    if (!product || this.isReserved !== false || this.checkoutInProgress || !phone) {
+    if (!phone) {
+      this.phoneRequiredWarning = true;
+      this.changeDetector.markForCheck();
       return;
     }
 
@@ -95,17 +106,34 @@ export class ProductDetailPage {
       next: (checkout) => window.location.assign(checkout.checkoutUrl),
       error: (error: unknown) => {
         this.checkoutInProgress = null;
+        let redirectToStoreWhatsApp = true;
         if (error instanceof HttpErrorResponse && error.status === 409) {
-          this.checkoutErrorMessage =
-            'Já existe um checkout em andamento para este item. Retome a opção escolhida ou fale com a loja para alterar o pagamento.';
+          if (this.isProductReservedError(error)) {
+            this.isReserved = true;
+            this.checkoutErrorMessage =
+              'Este item acabou de ser reservado por outra pessoa e não está mais disponível.';
+            redirectToStoreWhatsApp = false;
+          } else {
+            this.checkoutErrorMessage =
+              'Já existe um checkout em andamento para este item. Retome a opção escolhida ou fale com a loja para alterar o pagamento.';
+          }
         } else if (error instanceof HttpErrorResponse && error.status === 503) {
           this.checkoutErrorMessage = 'O checkout ainda não está configurado. Fale com a loja.';
         } else {
           this.checkoutErrorMessage = 'Não foi possível iniciar o checkout. Tente novamente mais tarde.';
         }
-        this.redirectToWhatsApp(createReservationWhatsAppUrl(product, 'checkout'));
+        if (redirectToStoreWhatsApp) {
+          this.redirectToWhatsApp(createReservationWhatsAppUrl(product, 'checkout'));
+        }
       },
     });
+  }
+
+  private isProductReservedError(error: HttpErrorResponse): boolean {
+    return typeof error.error === 'object' &&
+      error.error !== null &&
+      'code' in error.error &&
+      error.error.code === 'PRODUCT_RESERVED';
   }
 
   get fullAmountInCents(): number {
@@ -137,5 +165,23 @@ export class ProductDetailPage {
     return /^[1-9]\d9\d{8}$/.test(nationalNumber)
       ? `+55${nationalNumber}`
       : null;
+  }
+
+  private formatBuyerPhone(value: string): string {
+    let digits = value.replace(/\D/g, '');
+    if (digits.startsWith('55') && digits.length > 11) {
+      digits = digits.slice(2);
+    }
+    digits = digits.slice(0, 11);
+
+    if (digits.length <= 2) {
+      return digits ? `(${digits}${digits.length === 2 ? ')' : ''}` : '';
+    }
+
+    const areaCode = digits.slice(0, 2);
+    const subscriber = digits.slice(2);
+    return `(${areaCode}) ${subscriber.slice(0, 5)}${
+      subscriber.length > 5 ? `-${subscriber.slice(5)}` : ''
+    }`;
   }
 }
